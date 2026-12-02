@@ -87,11 +87,10 @@ button{touch-action:manipulation}
 :root[data-theme] .btn:disabled{opacity:.5}
 :root[data-theme] .entry-close{background:var(--surface);color:var(--muted);border-radius:50%;font-size:24px}
 :root[data-theme] .dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:24px;box-shadow:0 12px 40px rgba(9,18,30,.16)}
-#entryDialog:has(#driveStart) .entry-modal-head{position:relative;top:auto}
+#entryDialog:has(input:not([type="hidden"]),textarea,select) .entry-modal-head{position:relative;top:auto}
 #vehicleDateContext:empty,#entryDialog:has(#driveStart) button[hidden]{display:none!important}
 #driveStart>summary{cursor:pointer;min-height:44px;align-content:center;color:var(--muted)}
 #entryDialog:has(#driveStart) #opDistancePreview{margin:0;padding:7px 10px;line-height:1.4}
-@media(max-width:700px){body.keyboard-open:has(#numericInputDone[hidden]) #entryModal:has(#driveStart){top:var(--input-viewport-top,0px);height:var(--input-viewport-height,100dvh);bottom:auto;box-sizing:border-box;padding-bottom:0} :root[data-theme] body.keyboard-open:has(#numericInputDone[hidden]) #entryDialog:has(#driveStart){max-height:calc(var(--input-viewport-height,100dvh) - 12px);padding-bottom:12px;scroll-padding-block:8px}}
 .entry-modal-head{align-items:center;padding-top:16px;padding-bottom:14px}
 .entry-modal-head .row-sub{font-size:13px;margin-top:4px}
 :root[data-theme] .share-status-title{font-weight:750;letter-spacing:-.025em;color:var(--text)}
@@ -479,8 +478,10 @@ html{scroll-padding-bottom:calc(var(--app-nav-height,76px) + 80px)}
 @media(max-width:599px){
   #entryModal{align-items:flex-end;padding:12px 12px 0}
   :root[data-theme] #entryDialog{width:min(520px,100%);max-height:calc(var(--input-viewport-height,100dvh) - 24px);border-radius:24px 24px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-  body.keyboard-open #entryModal{align-items:flex-end;padding-bottom:46px}
-  :root[data-theme] body.keyboard-open #entryDialog{max-height:calc(var(--input-viewport-height,100dvh) - 70px)}
+  body.keyboard-open{--entry-toolbar-space:0px}
+  body.keyboard-open:has(#numericInputDone:not([hidden])){--entry-toolbar-space:46px}
+  body.keyboard-open #entryModal{align-items:flex-end;top:var(--input-viewport-top,0px);bottom:auto;height:var(--input-viewport-height,100dvh);box-sizing:border-box;padding-bottom:var(--entry-toolbar-space)}
+  :root[data-theme] body.keyboard-open #entryDialog{max-height:calc(var(--input-viewport-height,100dvh) - 12px - var(--entry-toolbar-space));padding-bottom:12px;scroll-padding-block:8px}
 }
 @media(max-width:360px){
   :root[data-theme] .register-pending-draft{align-items:stretch;flex-direction:column;gap:8px}

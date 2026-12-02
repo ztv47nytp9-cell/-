@@ -1,8 +1,8 @@
 /* App files move together; LocalStorage is never cleared by this worker. */
 const CACHE_PREFIX="victor-scope:"+encodeURIComponent(self.registration.scope)+":";
-const CACHE_NAME=CACHE_PREFIX+"cache-v190";
+const CACHE_NAME=CACHE_PREFIX+"cache-v191";
 const SETTINGS_CACHE=CACHE_PREFIX+"settings";
-const CORE_ASSETS=["./index.html","./style.css?v=02020m190","./storage.js?v=02020m190","./workflow.js?v=02020m190","./fieldwork.js?v=02020m190","./app.js?v=02020m190","./manifest.json","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png","./interface.css?v=02020m190"];
+const CORE_ASSETS=["./index.html","./style.css?v=02020m191","./storage.js?v=02020m191","./workflow.js?v=02020m191","./fieldwork.js?v=02020m191","./app.js?v=02020m191","./manifest.json","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png","./interface.css?v=02020m191"];
 const isAppCache=name=>name.startsWith(CACHE_PREFIX+"cache-v");
 let selectedCache=CACHE_NAME;
 const settingUrl=new URL("./__victor_cache_selection",self.location.href).href;
