@@ -1,5 +1,5 @@
 const VERSION = "Alpha 0.20.20";
-const APP_BUILD = "191";
+const APP_BUILD = "192";
 const SCHEMA_VERSION = 1;
 const KEY = "victor_state_alpha_0_19_0e";
 let lastPersistedStateSnapshot = null;
@@ -405,7 +405,7 @@ function refreshGlobals(state){
   const savedEquipmentCategories = Array.isArray(state?.equipmentCategories)
     ? state.equipmentCategories.filter(name => typeof name === "string" && name.trim()).map(name => name.trim())
     : [];
-  equipmentCategories = [...new Set([...defaultEquipmentCategories, ...savedEquipmentCategories])];
+  equipmentCategories = [...new Set([...(Array.isArray(state?.equipmentCategories)?savedEquipmentCategories:defaultEquipmentCategories)])];
 }
 
 function defaultStock(warehouseList=defaultWarehouses, catalogList=defaultCatalog){
@@ -645,7 +645,7 @@ function normalize(raw){
   warehouseList.forEach(name=>{const kind=state.warehouseKinds[name];if(kind==="차량"){if(!state.assetOps[name])state.assetOps[name]={distanceBase:0,logs:[],maintenance:[],counterMode:"absolute"};if(!Array.isArray(state.assetOps[name].logs))state.assetOps[name].logs=[];if(!Array.isArray(state.assetOps[name].maintenance))state.assetOps[name].maintenance=[];if(!Number.isFinite(Number(state.assetOps[name].distanceBase)))state.assetOps[name].distanceBase=0;}else if(kind==="함정"){if(!state.assetOps[name])state.assetOps[name]={mileageBase:0,hoursBase:0,portHoursBase:0,starboardHoursBase:0,engineSplitMode:"dual",fuelBase:0,logs:[],fuelLogs:[],maintenance:[],counterMode:"absolute"};if(!Array.isArray(state.assetOps[name].logs))state.assetOps[name].logs=[];if(!Array.isArray(state.assetOps[name].fuelLogs))state.assetOps[name].fuelLogs=[];if(!Array.isArray(state.assetOps[name].maintenance))state.assetOps[name].maintenance=[];if(!Number.isFinite(Number(state.assetOps[name].fuelBase)))state.assetOps[name].fuelBase=0;if(!Number.isFinite(Number(state.assetOps[name].mileageBase)))state.assetOps[name].mileageBase=0;if(!Number.isFinite(Number(state.assetOps[name].hoursBase)))state.assetOps[name].hoursBase=0;if(state.assetOps[name].engineSplitMode!=="dual"){state.assetOps[name].portHoursBase=Number(state.assetOps[name].hoursBase||0);state.assetOps[name].starboardHoursBase=Number(state.assetOps[name].hoursBase||0);state.assetOps[name].engineSplitMode="dual";}if(!Number.isFinite(Number(state.assetOps[name].portHoursBase)))state.assetOps[name].portHoursBase=Number(state.assetOps[name].hoursBase||0);if(!Number.isFinite(Number(state.assetOps[name].starboardHoursBase)))state.assetOps[name].starboardHoursBase=Number(state.assetOps[name].hoursBase||0);}});
 
   state.equipmentCategories = [...new Set([
-    ...defaultEquipmentCategories,
+    ...(Array.isArray(raw.equipmentCategories)?[]:defaultEquipmentCategories),
     ...(Array.isArray(raw.equipmentCategories) ? raw.equipmentCategories.filter(name => typeof name === "string" && name.trim()).map(name => name.trim()) : [])
   ])];
 

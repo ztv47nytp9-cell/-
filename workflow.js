@@ -1,6 +1,6 @@
 /* Shared workflow helpers. Existing LocalStorage keys and records remain compatible. */
 const workflowLocks=new Set();
-function recordStateLabel(record){return record.status==="pending"?(record.stockReview?"재고 확인 필요":record.type==="사고"?"진행 중":"재고 미반영"):(record.type==="사고"?"종결":"반영 완료");}
+function recordStateLabel(record){return record.status==="pending"?(record.stockReview?(recordStockIssues(record).length?"재고 확인 필요":"반영 가능 · 미반영"):record.type==="사고"?"진행 중":"재고 미반영"):(record.type==="사고"?"종결":"반영 완료");}
 function outstandingEquipmentRows(id=""){
   return (state.records||[]).filter(record=>record.status!=="pending"&&["출고","긴급","사고"].includes(record.flow)).flatMap(record=>(record.equipmentItems||[]).map((item,index)=>({record,item,index,remaining:Math.max(0,Number(item.qty||0)-Number(item.returnedQty||0))}))).filter(row=>row.remaining>0&&(!id||row.item.id===id));
 }
@@ -271,7 +271,8 @@ function renderHistoryListHtml(records){
   const signature=JSON.stringify([historySearchQuery,historyFilter,historyFlowFilter,historyDateFilter,historyCustomFrom,historyCustomTo,historyPlaceFilter,historyTypeFilter]);
   if(signature!==historySignature){historySignature=signature;historyLimit=40;}
   historyRenderRecords=records;
-  return baseHistoryListHtml(records.slice(0,historyLimit))+(records.length>historyLimit?`<button class="btn secondary" id="historyMore" type="button" style="width:100%">더보기 · ${Math.min(historyLimit,records.length)} / ${records.length}건</button>`:"");
+  const ids=new Set(records.map(r=>r.id)), roots=records.filter(r=>!ids.has(r.quantityCorrection?.sourceId)), visible=new Set(roots.slice(0,historyLimit).map(r=>r.id));
+  return baseHistoryListHtml(records.filter(r=>visible.has(r.id)||visible.has(r.quantityCorrection?.sourceId)))+(roots.length>historyLimit?`<button class="btn secondary" id="historyMore" type="button" style="width:100%">더보기 · ${Math.min(historyLimit,roots.length)} / ${roots.length}건</button>`:"");
 }
 function renderHistory(){
   const previousFold=document.getElementById("historyFilters");
@@ -577,15 +578,16 @@ function csvCell(value){
 }
 function csvRows(kind,{positiveOnly=false,filtered=false}={}){
   const inventories=()=>[["보관장소","세부위치","품목명","분류","단위","현재수량","최소수량"],...warehouses.flatMap(place=>catalog.filter(item=>!positiveOnly||Number(state.stock[place]?.[item.name]||0)>0).map(item=>[place,state.warehouseInfos?.[place]?.detailLocation||"",item.name,item.cat,item.unit,Number(state.stock[place]?.[item.name]||0),item.minimumByPlace?.[place]??""]))];
-  const records=()=>[["기록ID","날짜","시간","종류","사고/훈련","제목","상태","보관장소","도착장소","품목","수량","단위","메모","자원구분"],...(filtered?state.records.filter(r=>historyStatusMatches(r)&&historyDateMatches(r)&&historyFlowMatches(r)&&historySearchMatches(r)).sort(compareRecordTime):[...state.records].sort(compareRecordTime)).flatMap(record=>{
+  const records=()=>[["기록ID","날짜","시간","종류","사고/훈련","제목","상태","보관장소","도착장소","품목","수량","단위","메모","자원구분","위치 구분","세부 위치","반납","미반납"],...(filtered?state.records.filter(r=>historyStatusMatches(r)&&historyDateMatches(r)&&historyFlowMatches(r)&&historySearchMatches(r)).sort(compareRecordTime):[...state.records].sort(compareRecordTime)).flatMap(record=>{
     const resources=[...(record.items||[]).map(item=>({...item,resourceKind:"자재"})),...(record.equipmentItems||[]).map(item=>({...item,warehouse:((record.pendingFlow||record.flow)==="이송"?item.fromPlace:null)||item.place||item.warehouse||record.warehouse,targetWarehouse:item.toPlace||item.targetWarehouse||record.targetWarehouse,unit:"대",resourceKind:"장비"}))];
-    return (resources.length?resources:[{}]).map(item=>[record.id,record.date,record.time||"",record.flow,record.type,record.title,recordStateLabel(record),itemWarehouse(item,record.warehouse),item.targetWarehouse||record.targetWarehouse||"",item.name||"",item.qty??"",item.unit||"",record.memo,item.resourceKind||""]);
+    return (resources.length?resources:[{}]).map(item=>{const usage=item.resourceKind==="장비"&&record.status!=="pending"&&["출고","사고","긴급"].includes(record.flow),returned=Math.min(Number(item.qty||0),Number(item.returnedQty||0));return [record.id,record.date,record.time||"",record.flow,record.type,record.title,recordStateLabel(record),itemWarehouse(item,record.warehouse),item.targetWarehouse||record.targetWarehouse||"",item.name||"",item.qty??"",item.unit||"",record.memo,item.resourceKind||"",record.location?.type||"",record.location?.detail||"",usage?returned:"",usage?Number(item.qty||0)-returned:""];});
   })];
   const equipment=()=>[["관리ID","관리번호","장비명","분류","보관장소","규격","수량","상태","메모"],...state.equipment.map(item=>[item.id,item.managementNo||item.managementNumber||"",item.name,item.cat,item.place,item.spec,item.qty,item.status,item.memo])];
-  const operations=type=>[["보관장소","기록ID","날짜","출발시간","도착시간","출발누적km","도착누적km","운행거리km","마일NM","좌현시간h","우현시간h","연료소모L","목적","운전자/운항자","메모","구형 단일 엔진시간(h)"],...warehouses.filter(place=>warehouseKind(place)===type).flatMap(place=>effectiveOpLogs(place).map(log=>[place,log.id,log.date,log.startTime||"",log.endTime||"",log.before??"",log.after??"",log.diff??log.distance??"",log.mileageDiff??"",log.portDiff??"",log.starboardDiff??"",log.fuel??"",log.purpose||"",log.driver||log.operator||"",log.memo||"",log.hours??""]))];
-  const maintenance=()=>[["관리ID","관리번호","장비명","현재 보관장소","기록ID","날짜","구분","내용","담당자","메모"],...state.equipment.flatMap(item=>(item.maintenance||[]).map(log=>[item.id,item.managementNo||item.managementNumber||"",item.name,item.place,log.id,log.date,log.type||log.kind||"",log.content||log.title||"",log.operator||log.manager||"",log.memo||""]))];
+  const arrivalDate=log=>{if(!log.endTime||!log.date)return "";const t=Date.parse(log.date);if(!Number.isFinite(t))return "";const next=log.arrivalDayOffset===1||(log.arrivalDayOffset==null&&log.startTime&&log.endTime<log.startTime);return new Date(t+(next?86400000:0)).toISOString().slice(0,10);};
+  const operations=type=>[["보관장소","기록ID","날짜","출발시간","도착시간","출발누적km","도착누적km","운행거리km","마일NM","좌현시간h","우현시간h","연료소모L","목적","운전자/운항자","메모","구형 단일 엔진시간(h)","도착일","출항지","입항지"],...warehouses.filter(place=>warehouseKind(place)===type).flatMap(place=>effectiveOpLogs(place).map(log=>[place,log.id,log.date,log.startTime||"",log.endTime||"",log.before??"",log.after??"",log.diff??log.distance??"",log.mileageDiff??"",log.portDiff??"",log.starboardDiff??"",log.fuel??"",log.purpose||"",log.driver||log.operator||"",log.memo||"",log.hours??"",arrivalDate(log),log.departure||"",log.arrival||""]))];
+  const maintenance=()=>[["관리ID","관리번호","장비명","현재 보관장소","기록ID","날짜","구분","내용","담당자","메모","부속품","대상"],...state.equipment.flatMap(item=>(item.maintenance||[]).map(log=>[item.id,item.managementNo||item.managementNumber||"",item.name,item.place,log.id,log.date,log.type||log.kind||"",log.content||log.title||"",log.operator||log.manager||"",log.memo||"",Array.isArray(log.parts)?log.parts.map(p=>`${p.name} × ${p.qty}`).join(", "):log.parts||"","장비"])),...Object.entries(state.assetOps||{}).flatMap(([place,op])=>(op.maintenance||[]).map(log=>["","",place,place,log.id,log.date,log.type||"",log.content||"",log.operator||"",log.memo||"",log.parts||"",warehouseKind(place)]))];
   if(kind==="vehicle"||kind==="vessel"){
-    const cols=kind==="vehicle"?[0,1,2,3,4,5,6,7,12,13,14]:[0,1,2,3,4,8,9,10,15,11,12,14];
+    const cols=kind==="vehicle"?[0,1,2,3,16,4,5,6,7,12,13,14]:[0,1,2,3,16,4,17,18,8,9,10,15,11,12,13,14];
     return operations(kind==="vehicle"?"차량":"함정").map(row=>cols.map(i=>row[i]));
   }
   return kind==="inventory"?inventories():kind==="records"?records():kind==="equipment"?equipment():kind==="equipmentHistory"?maintenance():operations(kind==="vehicle"?"차량":"함정");

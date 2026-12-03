@@ -1194,7 +1194,7 @@ function openCategoryManager(kind){
   openEntryModal(`${entryHeader("분류명 변경·병합",kind==="material"?"자재 분류":"장비 분류")}<div class="form"><label>기존 분류<select id="categorySource">${list.map(cat=>`<option>${esc(cat)}</option>`).join("")}</select></label><label>새 분류명 또는 병합할 분류<input id="categoryTarget" placeholder="새 분류명"></label><div class="callout" id="categoryImpact"></div><button class="btn primary" id="applyCategoryRename" type="button">변경·병합</button></div>`);
   const update=()=>{const source=document.getElementById("categorySource").value,count=kind==="material"?catalog.filter(item=>item.cat===source).length:state.equipment.filter(item=>item.cat===source).length;document.getElementById("categoryImpact").textContent=`${source}에 포함된 ${count}개 항목과 연결된 과거 이력의 분류명이 함께 변경됩니다.`;};
   update();document.getElementById("categorySource").onchange=update;
-  document.getElementById("applyCategoryRename").onclick=async()=>{const source=document.getElementById("categorySource").value,target=document.getElementById("categoryTarget").value.trim();if(!target){showFeedback("error","새 분류명을 입력해주세요");return;}if(source===target){showFeedback("info","같은 분류명입니다");return;}if(!await askConfirm("분류 변경",`${source}를 ${target}(으)로 변경하거나 병합할까요?`,"변경"))return;if(!createBulkSafetyPoint("분류명 변경·병합"))return;if(kind==="material"){catalog.filter(item=>item.cat===source).forEach(item=>{item.cat=target;item.updatedAt=new Date().toISOString();});state.records.forEach(record=>(record.items||[]).forEach(entry=>{if(entry.cat===source)entry.cat=target;}));}else{state.equipment.filter(item=>item.cat===source).forEach(item=>{item.cat=target;item.updatedAt=new Date().toISOString();});state.equipmentCategories=state.equipmentCategories||[];if(!state.equipmentCategories.includes(target))state.equipmentCategories.push(target);}save();finishGuardedSafetyPoint("victor_bulk_safety_0_19_0l");closeEntryModal();showFeedback("success","분류 변경 완료");renderWarehouse();};
+  document.getElementById("applyCategoryRename").onclick=async()=>{const source=document.getElementById("categorySource").value,target=document.getElementById("categoryTarget").value.trim();if(!target){showFeedback("error","새 분류명을 입력해주세요");return;}if(source===target){showFeedback("info","같은 분류명입니다");return;}if(!await askConfirm("분류 변경",`${source}를 ${target}(으)로 변경하거나 병합할까요?`,"변경"))return;if(!createBulkSafetyPoint("분류명 변경·병합"))return;if(kind==="material"){catalog.filter(item=>item.cat===source).forEach(item=>{item.cat=target;item.updatedAt=new Date().toISOString();});state.records.forEach(record=>(record.items||[]).forEach(entry=>{if(entry.cat===source)entry.cat=target;}));}else{state.equipment.filter(item=>item.cat===source).forEach(item=>{item.cat=target;item.updatedAt=new Date().toISOString();});state.records.forEach(r=>(r.equipmentItems||[]).forEach(i=>{if(i.cat===source)i.cat=target;}));state.equipmentCategories=equipmentCategories.filter(c=>c!==source);if(!state.equipmentCategories.includes(target))state.equipmentCategories.push(target);}save();finishGuardedSafetyPoint("victor_bulk_safety_0_19_0l");closeEntryModal();showFeedback("success","분류 변경 완료");renderWarehouse();};
 }
 
 function renderAllMaterialsView(){
@@ -1571,9 +1571,9 @@ function editWarehouseInfo(w){
 function warehouseImpactText(name){
   const materialCount=catalog.filter(item=>Number(state.stock[name]?.[item.name]||0)>0).length;
   const equipmentCount=(state.equipment||[]).filter(item=>item.place===name).length;
-  const recordCount=(state.records||[]).filter(record=>record.warehouse===name||record.targetWarehouse===name||(record.items||[]).some(item=>item.warehouse===name||item.targetWarehouse===name)||(record.equipmentItems||[]).some(item=>item.place===name)).length;
+  const recordCount=(state.records||[]).filter(record=>record.warehouse===name||record.targetWarehouse===name||(record.items||[]).some(item=>item.warehouse===name||item.targetWarehouse===name)||(record.equipmentItems||[]).some(item=>[item.place,item.warehouse,item.fromPlace,item.toPlace].includes(name))).length;
   const opsCount=state.assetOps?.[name]?.logs?.length||0;
-  return `연결된 자료: 자재 ${materialCount}종 · 장비 ${equipmentCount}건 · 이력 ${recordCount}건${opsCount?` · 운항/운행 ${opsCount}건`:""}`;
+  return `연결된 자료: 자재 ${materialCount}종 · 장비 ${equipmentCount}건 · 이력 ${recordCount}건${opsCount?` · 운항/운행 ${opsCount}건`:""} · 정비 ${state.assetOps?.[name]?.maintenance?.length||0}건 · 연료 ${state.assetOps?.[name]?.fuelLogs?.length||0}건`;
 }
 
 function renameWarehouse(oldName,newName,{kind,memo,access,keyNote,special,contactMemo,office,detailLocation}={}){
@@ -1582,6 +1582,7 @@ function renameWarehouse(oldName,newName,{kind,memo,access,keyNote,special,conta
     const survey=renamedSurveyWarehouse(state.survey,oldName,newName);
     if(survey===false){showFeedback("error","새 이름에 기존 실사 입력이 남아 있어 변경을 보류했습니다");return false;}
     state.survey=survey;
+    for(const item of state.catalog||[]){const m=item.minimumByPlace;if(m&&Object.hasOwn(m,oldName)){m[newName]=m[oldName];delete m[oldName];}}
     state.warehouses=(state.warehouses||[]).map(name=>name===oldName?newName:name);
     if(state.stock?.[oldName]){state.stock[newName]=state.stock[oldName];delete state.stock[oldName];}
     (state.equipment||[]).forEach(item=>{if(item.place===oldName)item.place=newName;(item.moves||[]).forEach(move=>{if(move.from===oldName)move.from=newName;if(move.to===oldName)move.to=newName;});});
@@ -2573,7 +2574,7 @@ function updateHistoryResultCount(total){
   const invalid=historyDateFilter==="custom"&&historyCustomFrom&&historyCustomTo&&historyCustomFrom>historyCustomTo;
   count.textContent=invalid?"종료일을 시작일 이후로 선택해주세요":"검색 결과 "+total+"건";
   if(historyViewFiltersActive()){
-    const chips=[[historyFilter!=="all"?({pending:"진행 중",done:"완료",review:"재고 확인"})[historyFilter]:null,()=>historyFilter="all"],[historyDateFilter!=="all"?({today:"오늘",yesterday:"어제",month:"이번 달",custom:(historyCustomFrom||"처음")+" ~ "+(historyCustomTo||"현재")})[historyDateFilter]:null,()=>historyDateFilter="all"],[historyPlaceFilter!=="all"&&historyPlaceFilter,()=>historyPlaceFilter="all"],[historyTypeFilter!=="all"&&historyTypeFilter,()=>historyTypeFilter="all"],[historyFlowFilter!=="all"&&historyFlowFilter,()=>historyFlowFilter="all"],[historySearchQuery,()=>historySearchQuery=""]];
+    const chips=[[historyFilter!=="all"?({pending:"진행 중",done:"완료",review:"재고 확인"})[historyFilter]:null,()=>historyFilter="all"],[historyDateFilter!=="all"?({today:"오늘",yesterday:"어제","7":"최근 7일","30":"최근 30일",month:"이번 달",custom:(historyCustomFrom||"처음")+" ~ "+(historyCustomTo||"현재")})[historyDateFilter]:null,()=>historyDateFilter="all"],[historyPlaceFilter!=="all"&&historyPlaceFilter,()=>historyPlaceFilter="all"],[historyTypeFilter!=="all"&&historyTypeFilter,()=>historyTypeFilter="all"],[historyFlowFilter!=="all"&&historyFlowFilter,()=>historyFlowFilter="all"],[historySearchQuery,()=>historySearchQuery=""]];
     for(const [label,remove] of chips){if(!label)continue;const chip=document.createElement("button");chip.type="button";chip.className="btn gray compact";chip.textContent=label+" ×";chip.setAttribute("aria-label",label+" 조건 해제");chip.onclick=()=>{remove();renderHistory();};count.append(" ",chip);}
     const reset=document.createElement("button");reset.className="link-btn";reset.id="clearHistoryFilter";reset.type="button";reset.textContent="필터 초기화";reset.onclick=clearAllHistoryFilters;count.append(" ",reset);
   }
@@ -2615,7 +2616,7 @@ function renderBaseHistory(){
   document.getElementById("historyFlowFilter")?.addEventListener("change", event => { historyFlowFilter=event.target.value; renderHistory(); });
   document.getElementById("historyFilters")?.addEventListener("toggle",event=>{if(event.target.isConnected)historyFiltersOpen=event.target.open;});
   const shiftMonth=delta=>{const day=86400000,start=historyDateFilter==="custom"?historyCustomFrom:"",end=historyDateFilter==="custom"?historyCustomTo:"",fullMonth=start&&end&&start.endsWith("-01")&&start.slice(0,7)===end.slice(0,7)&&new Date(Date.parse(end)+day).getUTCDate()===1;
-    if(["today","yesterday","7","30"].includes(historyDateFilter)||(start&&end&&!fullMonth)){const last=end|| (historyDateFilter==="yesterday"?yesterdayISO():todayISO()),span=start?Math.round((Date.parse(end)-Date.parse(start))/day)+1:Number(historyDateFilter)||1;if(!Number.isFinite(span)||span<1)return;const next=Date.parse(last)+delta*span*day;historyCustomTo=new Date(next).toISOString().slice(0,10);historyCustomFrom=new Date(next-(span-1)*day).toISOString().slice(0,10);historyDateFilter="custom";renderHistory();return;}const anchor=historyDateFilter==="custom"&&historyCustomFrom?historyCustomFrom:todayISO();const [y,m]=anchor.split("-").map(Number);const d=new Date(Date.UTC(y,m-1+delta,1));historyCustomFrom=d.toISOString().slice(0,10);d.setUTCMonth(d.getUTCMonth()+1,0);historyCustomTo=d.toISOString().slice(0,10);historyDateFilter="custom";renderHistory();};
+    if(["today","yesterday","7","30"].includes(historyDateFilter)||(start&&end&&!fullMonth)){const last=end|| (historyDateFilter==="yesterday"?yesterdayISO():todayISO()),span=start?Math.round((Date.parse(end)-Date.parse(start))/day)+1:Number(historyDateFilter)||1;if(!Number.isFinite(span)||span<1)return;const next=Date.parse(last)+delta*span*day;historyCustomTo=new Date(next).toISOString().slice(0,10);historyCustomFrom=new Date(next-(span-1)*day).toISOString().slice(0,10);historyDateFilter="custom";renderHistory();return;}const anchor=historyDateFilter==="custom"&&historyCustomFrom?historyCustomFrom:todayISO();const [y,m]=anchor.split("-").map(Number);const d=new Date(Date.UTC(y,m-1+delta,1));historyCustomFrom=d.toISOString().slice(0,10);d.setUTCMonth(d.getUTCMonth()+1,0);historyCustomTo=d.toISOString().slice(0,10);historyDateFilter=historyCustomFrom.slice(0,7)===todayISO().slice(0,7)?"month":"custom";renderHistory();};
   document.getElementById("histMonthPrev").onclick=()=>shiftMonth(-1);document.getElementById("histMonthNext").onclick=()=>shiftMonth(1);
   document.getElementById("histHandoff").onclick=async()=>{if(historyDateFilter==="custom"&&historyCustomFrom&&historyCustomTo&&historyCustomFrom>historyCustomTo){showFeedback("info","조회기간을 먼저 확인해주세요");return;}const rows=matching().filter(r=>historyStatusMatches(r)),line=historyHandoffText(rows,countStates(rows));try{await navigator.clipboard.writeText(line);showFeedback("success","조회 요약 복사");}catch{openEntryModal(entryHeader("인계 요약","선택해 복사하세요")+"<textarea readonly>"+esc(line)+"</textarea>");}};
   updateHistoryResultCount(filtered.length);
@@ -4022,6 +4023,7 @@ async function saveAssetMaintenance(place,id=""){return runWorkflow(`maintenance
   const existing=(op.maintenance||[]).find(log=>log.id===id);
   if(id&&!existing){showFeedback("warning","정비이력이 변경되었습니다 · 목록에서 다시 열어주세요");return false;}
   const value=key=>document.getElementById(key)?.value||"";
+  if(!value("assetMaintDate")){fieldError("#assetMaintDate","정비일을 선택해주세요");return false;}
   const content=value("assetMaintContent").trim(),cost=finiteQuantity(value("assetMaintCost"),"",true);
   if(!content){fieldError("#assetMaintContent","정비 내용을 입력해주세요");return false;}
   if(cost===null){fieldError("#assetMaintCost","비용을 확인해주세요");return false;}
@@ -4171,7 +4173,7 @@ function openMaintenanceForm(equipmentId,logId=null){
 
 function renderMaintenanceParts(){
   const target=document.getElementById("maintenanceParts"); if(!target) return;
-  target.innerHTML=maintenanceDraftParts.length?maintenanceDraftParts.map((part,index)=>`<div class="part-row"><input data-part-name="${index}" value="${esc(part.name)}" placeholder="부속품명"><input data-part-qty="${index}" type="number" inputmode="numeric" min="1" step="1" value="${Number(part.qty || 1)}" aria-label="부속품 수량"><button class="btn gray compact" data-part-remove="${index}" type="button">삭제</button></div>`).join(""):`<div class="global-search-hint">추가된 부속품이 없습니다.</div>`;
+  target.innerHTML=maintenanceDraftParts.length?maintenanceDraftParts.map((part,index)=>`<div class="part-row"><input data-part-name="${index}" value="${esc(part.name)}" placeholder="부속품명"><input data-part-qty="${index}" type="number" inputmode="numeric" min="1" step="1" value="${esc(String(part.qty??""))}" aria-label="부속품 수량"><button class="btn gray compact" data-part-remove="${index}" type="button">삭제</button></div>`).join(""):`<div class="global-search-hint">추가된 부속품이 없습니다.</div>`;
   target.querySelectorAll("[data-part-name]").forEach(input=>input.addEventListener("input",()=>maintenanceDraftParts[Number(input.dataset.partName)].name=input.value));
   target.querySelectorAll("[data-part-qty]").forEach(input=>input.addEventListener("input",()=>maintenanceDraftParts[Number(input.dataset.partQty)].qty=input.value));
   target.querySelectorAll("[data-part-remove]").forEach(button=>button.addEventListener("click",()=>{ maintenanceDraftParts.splice(Number(button.dataset.partRemove),1); renderMaintenanceParts(); }));
@@ -4179,12 +4181,13 @@ function renderMaintenanceParts(){
 
 function saveMaintenance(equipmentId,logId=null){
   const equipment=state.equipment.find(item=>item.id===equipmentId); if(!equipment) return;
+  if(!document.getElementById("maintenanceDate").value){fieldError("#maintenanceDate","정비일을 선택해주세요");return;}
   const content=document.getElementById("maintenanceContent").value.trim();
   if(!content){ showFeedback("error","작업 내용을 입력해주세요"); return; }
   if(maintenanceDraftParts.some(part=>part.name.trim()&&(finiteQuantity(part.qty,"개")===null||Number(part.qty)<=0))){showFeedback("error","부속품 수량은 1 이상의 정수만 가능합니다");return;}
   const existing=(equipment.maintenance||[]).find(log=>log.id===logId),now=new Date().toISOString();
   const before=JSON.stringify(state);
-  const log={id:logId || uid(),type:document.getElementById("maintenanceType").value,date:document.getElementById("maintenanceDate").value || todayISO(),content,memo:document.getElementById("maintenanceMemo").value.trim(),photo:"",parts:maintenanceDraftParts.map(part=>({name:part.name.trim(),qty:Number(part.qty)})).filter(part=>part.name),createdAt:existing?.createdAt||now,updatedAt:now};
+  const log={id:logId || uid(),type:document.getElementById("maintenanceType").value,date:document.getElementById("maintenanceDate").value || todayISO(),content,memo:document.getElementById("maintenanceMemo").value.trim(),parts:maintenanceDraftParts.map(part=>({name:part.name.trim(),qty:Number(part.qty)})).filter(part=>part.name),createdAt:existing?.createdAt||now,updatedAt:now};
   equipment.maintenance=equipment.maintenance || [];
   const index=equipment.maintenance.findIndex(item=>item.id===logId);
   if(index>=0) equipment.maintenance[index]={...equipment.maintenance[index],...log}; else equipment.maintenance.push(log);
@@ -4417,7 +4420,7 @@ function openExistingEquipmentAdd(){
     const qty=finiteQuantity(document.getElementById("existingEquipmentQty")?.value,"대");
     if(!source){showFeedback("error","장비를 선택해주세요");return;}
     if(qty===null||qty<=0){showFeedback("error","장비 수량은 1 이상의 정수로 입력해주세요");return;}
-    if(state.equipment.some(item=>item.name===source.name&&item.place===place&&String(item.model||"")===String(source.model||"")&&String(item.spec||item.detail||"")===String(source.spec||source.detail||""))){showFeedback("error","이 창고에 같은 장비가 이미 있습니다");return;}
+    if(state.equipment.some(item=>!item.archived&&item.name===source.name&&item.place===place&&String(item.model||"")===String(source.model||"")&&String(item.spec||item.detail||"")===String(source.spec||source.detail||""))){showFeedback("error","이 창고에 같은 장비가 이미 있습니다");return;}
     state.equipment.push({id:uid(),cat:source.cat||"기타장비",name:source.name,spec:source.spec||source.detail||"",detail:source.detail||source.spec||"",model:source.model||"",qty,place,memo:"",etc:"",photo:"",photos:[],battery:source.battery||"",fuel:source.fuel||"",status:"정상",maintenance:[],moves:[],updatedAt:new Date().toISOString()});
     save();closeEntryModal();showFeedback("success","기존 장비 추가 완료");renderWarehouse();
   });
